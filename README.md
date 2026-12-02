@@ -97,6 +97,11 @@ see the example.js.
 
 ## Changelog
 
+### 2.1.2
+
+- (reloxx13) Add timeout to HTTP requests to prevent hung sockets
+- (reloxx13) Guard non-200 HTTP responses and missing login XML tags
+
 ### 2.1.1
 
 - (foxthefox) eslint >9.0
