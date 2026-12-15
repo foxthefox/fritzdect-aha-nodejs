@@ -4,6 +4,7 @@ const FritzEmu = require("../index.js").FritzEmu;
 
 /*Setup*/
 const http = require("http");
+const net = require("net");
 const fs = require("fs");
 //const { parse } = require('querystring');
 const parser = require("../lib/xml2json.js");
@@ -405,6 +406,76 @@ describe("Test of Fritzdect-AHA-API", () => {
   it("logout success returns true", async () => {
     const result = await fritz.logout_SID();
     expect(result).to.equal(false);
+  });
+});
+
+describe("error handling", () => {
+  it("sets ETIMEDOUT code on request timeouts", async () => {
+    const sockets = new Set();
+    const server = net.createServer((socket) => {
+      sockets.add(socket);
+      socket.on("close", () => sockets.delete(socket));
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = server.address().port;
+    const fritz = new Fritz(
+      "user",
+      "pass",
+      `http://127.0.0.1:${port}`,
+      false,
+      { timeout: 50 }
+    );
+
+    try {
+      for (const call of [
+        () => fritz.get_login_state(`http://127.0.0.1:${port}`),
+        () =>
+          fritz.send_response(`http://127.0.0.1:${port}`, "user", "response"),
+        () =>
+          fritz.fritzAHA_Request("/webservices/homeautoswitch.lua?0=0", `http://127.0.0.1:${port}`),
+      ]) {
+        let rejected;
+        try {
+          await call();
+        } catch (err) {
+          rejected = err;
+        }
+        expect(rejected).to.be.an("object");
+        expect(rejected.error).to.be.an.instanceOf(Error);
+        expect(rejected.error.message).to.equal("timeout");
+        expect(rejected.error.code).to.equal("ETIMEDOUT");
+      }
+    } finally {
+      for (const socket of sockets) {
+        socket.destroy();
+      }
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("returns statusCode instead of IncomingMessage on non-200 get_login_state response", async () => {
+    const server = http.createServer((_req, res) => {
+      res.statusCode = 503;
+      res.end("unavailable");
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = server.address().port;
+    const fritz = new Fritz("user", "pass", `http://127.0.0.1:${port}`, false);
+
+    try {
+      let rejected;
+      try {
+        await fritz.get_login_state(`http://127.0.0.1:${port}`);
+      } catch (err) {
+        rejected = err;
+      }
+      expect(rejected).to.be.an("object");
+      expect(rejected.error).to.equal(503);
+      expect(rejected.status).to.equal(503);
+      expect(() => JSON.stringify(rejected)).to.not.throw();
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
 
