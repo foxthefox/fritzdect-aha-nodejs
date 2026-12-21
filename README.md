@@ -97,7 +97,11 @@ see the example.js.
 
 ## Changelog
 
-### 2.1.2
+### 2.1.13
+
+- (reloxx13) enhancement of logging
+
+### 2.1.12
 
 - (reloxx13) Add timeout to HTTP requests to prevent hung sockets
 - (reloxx13) Guard non-200 HTTP responses and missing login XML tags
